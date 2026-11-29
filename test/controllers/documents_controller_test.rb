@@ -31,4 +31,9 @@ class DocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action=?]", document_document_material_path(documents(:tls_agenda))
     assert_select "input[type=file]"
   end
+
+  test "upload button should be disabled until a file is selected" do
+    get document_url(documents(:tls_agenda))
+    assert_select "input[type=submit][value=Upload][disabled][data-file-upload-target=submit]"
+  end
 end

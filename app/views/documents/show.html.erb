@@ -148,7 +148,9 @@
     <span data-file-upload-target="info" class="text-md text-gray-500"></span>
   </div>
   <div>
-    <%= f.submit "Upload", class: "rounded bg-ietf-accent px-4 py-2 text-md font-medium text-white shadow-sm hover:bg-ietf-blue cursor-pointer" %>
+    <%= f.submit "Upload", disabled: true,
+          data: { file_upload_target: "submit" },
+          class: "rounded bg-ietf-accent px-4 py-2 text-md font-medium text-white shadow-sm hover:bg-ietf-blue cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-ietf-accent" %>
   </div>
 <% end %>
 
