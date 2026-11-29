@@ -1,7 +1,11 @@
 import { Controller } from "@hotwired/stimulus"
 
 export default class extends Controller {
-  static targets = ["input", "info"]
+  static targets = ["input", "info", "submit"]
+
+  connect() {
+    this.select()
+  }
 
   select() {
     const file = this.inputTarget.files[0]
@@ -11,6 +15,7 @@ export default class extends Controller {
     } else {
       this.infoTarget.textContent = ""
     }
+    this.submitTarget.disabled = !file
   }
 
   formatSize(bytes) {
