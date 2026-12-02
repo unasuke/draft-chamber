@@ -95,4 +95,77 @@ class DatatrackerImport::GroupImporterTest < ActiveSupport::TestCase
     group = Group.find_by(acronym: "childwg")
     assert_equal groups(:art), group.parent
   end
+
+  test "import_by_uris fetches groups with id__in and imports them" do
+    api_objects = [
+      {
+        "acronym" => "newbof",
+        "name" => "New BOF",
+        "type" => "/api/v1/name/grouptypename/wg/",
+        "state" => "/api/v1/name/groupstatename/bof/",
+        "description" => nil,
+        "list_email" => nil,
+        "list_archive" => nil,
+        "parent" => nil,
+        "resource_uri" => "/api/v1/group/group/6000/"
+      },
+      {
+        "acronym" => "newrg",
+        "name" => "New RG",
+        "type" => "/api/v1/name/grouptypename/rg/",
+        "state" => "/api/v1/name/groupstatename/active/",
+        "description" => nil,
+        "list_email" => nil,
+        "list_archive" => nil,
+        "parent" => nil,
+        "resource_uri" => "/api/v1/group/group/6001/"
+      }
+    ]
+
+    mock_response = Minitest::Mock.new
+    mock_response.expect(:objects, api_objects)
+    mock_response.expect(:next_page?, false)
+    @mock_groups_resource.expect(:list, mock_response) do |params|
+      params[:id__in] == "6000,6001"
+    end
+
+    assert_difference "Group.count", 2 do
+      stats = @importer.import_by_uris([ "/api/v1/group/group/6000/", "/api/v1/group/group/6001/", "/api/v1/group/group/6000/" ])
+      assert_equal 2, stats[:created]
+    end
+
+    assert_equal "bof", Group.find_by(acronym: "newbof").state
+    assert_equal "rg", Group.find_by(acronym: "newrg").group_type
+    @mock_groups_resource.verify
+  end
+
+  test "import_by_uris splits ids into batches" do
+    uris = (1..51).map { |i| "/api/v1/group/group/#{7000 + i}/" }
+    requested = []
+
+    @mock_client.expect(:groups, @mock_groups_resource)
+    2.times do
+      mock_response = Minitest::Mock.new
+      mock_response.expect(:objects, [])
+      mock_response.expect(:next_page?, false)
+      @mock_groups_resource.expect(:list, mock_response) do |params|
+        requested << params[:id__in].split(",").size
+        true
+      end
+    end
+
+    @importer.import_by_uris(uris)
+
+    assert_equal [ 50, 1 ], requested
+  end
+
+  test "import_by_uris does not call API for empty uris" do
+    client = Minitest::Mock.new
+    importer = DatatrackerImport::GroupImporter.new(client: client)
+
+    stats = importer.import_by_uris([])
+
+    assert_equal 0, stats[:created]
+    client.verify
+  end
 end
