@@ -97,4 +97,94 @@ class DatatrackerImport::SessionImporterTest < ActiveSupport::TestCase
     session = Session.find_by(datatracker_id: 50002)
     assert_nil session.group
   end
+
+  test "imports groups missing from the database and links sessions to them" do
+    bof_uri = "/api/v1/group/group/6100/"
+    stub_sessions_list([ session_object(id: 50003, group: bof_uri) ])
+
+    groups_resource = Minitest::Mock.new
+    groups_response = Minitest::Mock.new
+    groups_response.expect(:objects, [ group_object(acronym: "newbof", resource_uri: bof_uri) ])
+    groups_response.expect(:next_page?, false)
+    groups_resource.expect(:list, groups_response) { |params| params[:id__in] == "6100" }
+    @mock_client.expect(:groups, groups_resource)
+
+    @importer.import(meeting_number: "124")
+
+    assert_equal "newbof", Session.find_by(datatracker_id: 50003).group.acronym
+    groups_resource.verify
+  end
+
+  test "does not fetch groups that already exist" do
+    stub_sessions_list([ session_object(id: 50004, group: groups(:tls).resource_uri) ])
+
+    @importer.import(meeting_number: "124")
+
+    assert_equal groups(:tls), Session.find_by(datatracker_id: 50004).group
+    @mock_client.verify
+  end
+
+  test "imports sessions without group when fetching missing groups fails" do
+    stub_sessions_list([ session_object(id: 50005, group: "/api/v1/group/group/6101/") ])
+    @mock_client.expect(:groups, failing_resource(Datatracker::ServerError))
+
+    assert_difference "Session.count", 1 do
+      @importer.import(meeting_number: "124")
+    end
+
+    assert_nil Session.find_by(datatracker_id: 50005).group
+  end
+
+  test "raises rate limit error from fetching missing groups" do
+    stub_sessions_list([ session_object(id: 50006, group: "/api/v1/group/group/6102/") ])
+    @mock_client.expect(:groups, failing_resource(Datatracker::RateLimitError))
+
+    assert_raises(Datatracker::RateLimitError) do
+      @importer.import(meeting_number: "124")
+    end
+  end
+
+  private
+
+  def stub_sessions_list(objects)
+    mock_response = Minitest::Mock.new
+    mock_response.expect(:objects, objects)
+    mock_response.expect(:next_page?, false)
+    @mock_sessions_resource.expect(:list, mock_response) { true }
+  end
+
+  def session_object(id:, group:, meeting: meetings(:ietf124).resource_uri)
+    {
+      "id" => id,
+      "meeting" => meeting,
+      "group" => group,
+      "name" => "",
+      "purpose" => "regular",
+      "requested_duration" => "1:00:00",
+      "on_agenda" => true,
+      "remote_instructions" => nil,
+      "attendees" => nil,
+      "resource_uri" => "/api/v1/meeting/session/#{id}/"
+    }
+  end
+
+  def group_object(acronym:, resource_uri:)
+    {
+      "acronym" => acronym,
+      "name" => acronym.upcase,
+      "type" => "/api/v1/name/grouptypename/wg/",
+      "state" => "/api/v1/name/groupstatename/bof/",
+      "description" => nil,
+      "list_email" => nil,
+      "list_archive" => nil,
+      "parent" => nil,
+      "resource_uri" => resource_uri
+    }
+  end
+
+  def failing_resource(error_class)
+    resource = Object.new
+    resource.define_singleton_method(:list) { |_params| raise error_class.new(response: nil) }
+    resource
+  end
 end

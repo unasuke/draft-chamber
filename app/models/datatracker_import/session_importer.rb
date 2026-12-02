@@ -11,6 +11,8 @@ module DatatrackerImport
       )
       log("Fetched #{objects.size} sessions from API")
 
+      import_missing_groups(objects)
+
       objects.each do |obj|
         meeting = UriResolver.resolve_optional(obj["meeting"], Meeting)
         group = UriResolver.resolve_optional(obj["group"], Group)
@@ -36,6 +38,21 @@ module DatatrackerImport
 
       log("Sessions import complete: #{stats}")
       stats
+    end
+
+    private
+
+    # Imports groups referenced by sessions but not yet in the database
+    # (BOFs, research groups, areas, ...). On failure the sessions are
+    # imported without a group and the next sync retries.
+    def import_missing_groups(objects)
+      uris = objects.filter_map { |obj| obj["group"].presence }.uniq
+      missing = uris - Group.where(resource_uri: uris).pluck(:resource_uri)
+      return if missing.empty?
+
+      GroupImporter.new(client: client).import_by_uris(missing)
+    rescue Datatracker::NotFoundError, Datatracker::BadRequestError, Datatracker::ServerError => e
+      log("Failed to import missing groups, continuing without them: #{e.message}", level: :warn)
     end
   end
 end
