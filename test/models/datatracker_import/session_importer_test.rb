@@ -3,10 +3,28 @@
 require "test_helper"
 
 class DatatrackerImport::SessionImporterTest < ActiveSupport::TestCase
+  class FakeAgenda
+    attr_accessor :data, :error
+    attr_reader :requested
+
+    def initialize
+      @data = { "schedule" => [] }
+      @requested = []
+    end
+
+    def find_by_meeting_number(number)
+      @requested << number
+      raise error.new(response: nil) if error
+      data
+    end
+  end
+
   setup do
     @mock_client = Minitest::Mock.new
     @mock_sessions_resource = Minitest::Mock.new
     @mock_client.expect(:sessions, @mock_sessions_resource)
+    @agenda = FakeAgenda.new
+    @mock_client.expect(:agenda, @agenda)
     @importer = DatatrackerImport::SessionImporter.new(client: @mock_client)
   end
 
@@ -142,6 +160,68 @@ class DatatrackerImport::SessionImporterTest < ActiveSupport::TestCase
     assert_raises(Datatracker::RateLimitError) do
       @importer.import(meeting_number: "124")
     end
+  end
+
+  test "marks sessions flagged isBoF in agenda-data as bof" do
+    stub_sessions_list([
+      session_object(id: 50007, group: groups(:tls).resource_uri),
+      session_object(id: 50008, group: groups(:quic).resource_uri),
+      session_object(id: 50009, group: groups(:quic).resource_uri)
+    ])
+    @agenda.data = {
+      "schedule" => [
+        { "sessionId" => 50007, "isBoF" => true },
+        { "sessionId" => 50008, "isBoF" => false }
+      ]
+    }
+
+    @importer.import(meeting_number: "124")
+
+    assert_equal [ "124" ], @agenda.requested
+    assert Session.find_by(datatracker_id: 50007).bof
+    assert_not Session.find_by(datatracker_id: 50008).bof
+    assert_not Session.find_by(datatracker_id: 50009).bof, "sessions missing from the agenda are not BOFs"
+  end
+
+  test "keeps bof when agenda-data is not found" do
+    existing = sessions(:tls_at_124)
+    existing.update!(bof: true)
+    stub_sessions_list([ session_object(id: existing.datatracker_id, group: groups(:tls).resource_uri).merge("resource_uri" => existing.resource_uri) ])
+    @agenda.error = Datatracker::NotFoundError
+
+    @importer.import(meeting_number: "124")
+
+    assert existing.reload.bof
+  end
+
+  test "keeps bof when agenda-data has no isBoF" do
+    existing = sessions(:tls_at_124)
+    existing.update!(bof: true)
+    stub_sessions_list([ session_object(id: existing.datatracker_id, group: groups(:tls).resource_uri).merge("resource_uri" => existing.resource_uri) ])
+    @agenda.data = { "schedule" => [ { "sessionId" => existing.datatracker_id, "is_bof" => false } ] }
+
+    @importer.import(meeting_number: "124")
+
+    assert existing.reload.bof
+  end
+
+  test "raises rate limit error from agenda-data" do
+    stub_sessions_list([ session_object(id: 50010, group: groups(:tls).resource_uri) ])
+    @agenda.error = Datatracker::RateLimitError
+
+    assert_raises(Datatracker::RateLimitError) do
+      @importer.import(meeting_number: "124")
+    end
+  end
+
+  test "does not fetch agenda-data for interim meetings" do
+    interim = meetings(:interim_tls)
+    stub_sessions_list([ session_object(id: 50011, group: groups(:tls).resource_uri, meeting: interim.resource_uri) ])
+
+    @importer.import(meeting_number: interim.number)
+
+    assert_empty @agenda.requested
+    assert_not Session.find_by(datatracker_id: 50011).bof
   end
 
   private
