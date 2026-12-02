@@ -52,4 +52,26 @@ class ListSessionsToolTest < ActiveSupport::TestCase
     assert_equal 1, response.structured_content[:sessions].size
     assert_equal "tls", response.structured_content[:sessions].first[:group]
   end
+
+  test "returns bof for each session" do
+    response = ListSessionsTool.call(server_context: {}, meeting_number: "124")
+    result = JSON.parse(response.content.first[:text])
+    bof_by_group = result["sessions"].to_h { |s| [ s["group"], s["bof"] ] }
+
+    assert_equal({ "tls" => false, "quic" => true }, bof_by_group)
+  end
+
+  test "filters BOF sessions when bof is true" do
+    response = ListSessionsTool.call(server_context: {}, meeting_number: "124", bof: true)
+    result = JSON.parse(response.content.first[:text])
+
+    assert_equal [ "quic" ], result["sessions"].map { |s| s["group"] }
+  end
+
+  test "excludes BOF sessions when bof is false" do
+    response = ListSessionsTool.call(server_context: {}, meeting_number: "124", bof: false)
+    result = JSON.parse(response.content.first[:text])
+
+    assert_equal [ "tls" ], result["sessions"].map { |s| s["group"] }
+  end
 end

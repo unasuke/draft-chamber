@@ -47,4 +47,12 @@ class GetSessionDetailToolTest < ActiveSupport::TestCase
     assert_equal 34365, response.structured_content[:id]
     assert_equal 3, response.structured_content[:presentations].size
   end
+
+  test "includes bof" do
+    tls = JSON.parse(GetSessionDetailTool.call(server_context: {}, session_id: 34365).content.first[:text])
+    quic = JSON.parse(GetSessionDetailTool.call(server_context: {}, session_id: 34400).content.first[:text])
+
+    assert_equal false, tls["bof"]
+    assert_equal true, quic["bof"]
+  end
 end

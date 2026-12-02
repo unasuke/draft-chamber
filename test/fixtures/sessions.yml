@@ -15,6 +15,7 @@ quic_at_124:
   purpose: regular
   requested_duration: "1:30:00"
   on_agenda: true
+  bof: true
   datatracker_id: 34400
   resource_uri: /api/v1/meeting/session/34400/
 

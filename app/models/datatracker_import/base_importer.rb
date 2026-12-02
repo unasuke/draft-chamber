@@ -15,8 +15,8 @@ module DatatrackerImport
 
     private
 
-    def log(message)
-      Rails.logger.info("[DatatrackerImport] #{message}")
+    def log(message, level: :info)
+      Rails.logger.public_send(level, "[DatatrackerImport] #{message}")
       puts "[DatatrackerImport] #{message}" if $stdout.tty? && !Rails.env.test?
     end
 

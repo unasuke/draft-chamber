@@ -33,6 +33,10 @@ module Datatracker
       Resources::NewRevisionDocEvent.new(self)
     end
 
+    def agenda
+      Resources::Agenda.new(self)
+    end
+
     def get(path, params = {})
       Datatracker.throttle.wait!(
         interval: config.request_interval,

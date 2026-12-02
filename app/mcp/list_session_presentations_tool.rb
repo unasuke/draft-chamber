@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class ListSessionPresentationsTool < MCP::Tool
-  description "List session presentations for a specific meeting and working group"
+  description "List session presentations for a specific meeting and group (WG, BOF, RG, etc.)"
 
   input_schema(
     properties: {
@@ -11,7 +11,7 @@ class ListSessionPresentationsTool < MCP::Tool
       },
       group_acronym: {
         type: "string",
-        description: "Working group acronym (e.g. 'tls')"
+        description: "Group acronym, including BOFs and research groups (e.g. 'tls')"
       }
     },
     required: %w[meeting_number group_acronym]
