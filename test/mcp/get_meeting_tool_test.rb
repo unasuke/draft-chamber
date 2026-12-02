@@ -36,4 +36,12 @@ class GetMeetingToolTest < ActiveSupport::TestCase
     assert_equal "124", response.structured_content[:number]
     assert_equal 2, response.structured_content[:sessions].size
   end
+
+  test "includes bof for each session" do
+    response = GetMeetingTool.call(server_context: {}, number: "124")
+    result = JSON.parse(response.content.first[:text])
+    bof_by_group = result["sessions"].to_h { |s| [ s["group"], s["bof"] ] }
+
+    assert_equal({ "tls" => false, "quic" => true }, bof_by_group)
+  end
 end

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 class ListSessionsTool < MCP::Tool
-  description "List sessions for a specific IETF meeting, optionally filtered by working group"
+  description "List sessions for a specific IETF meeting, optionally filtered by group or by whether the session was a BOF"
 
   input_schema(
     properties: {
@@ -11,7 +11,13 @@ class ListSessionsTool < MCP::Tool
       },
       group_acronym: {
         type: "string",
-        description: "Filter by working group acronym (e.g. 'tls')"
+        description: "Filter by group acronym (e.g. 'tls')"
+      },
+      bof: {
+        type: "boolean",
+        description: "true returns only sessions held as a BOF at this meeting, false only the others; " \
+                     "omit for all. BOF here is how the session was scheduled at the meeting, " \
+                     "not the group's current state"
       }
     },
     required: [ "meeting_number" ]
@@ -32,6 +38,7 @@ class ListSessionsTool < MCP::Tool
             purpose: { type: "string" },
             requested_duration: { type: "integer" },
             on_agenda: { type: "boolean" },
+            bof: { type: "boolean" },
             attendees: { type: "integer" },
             remote_instructions: { type: "string" }
           },
@@ -57,6 +64,7 @@ class ListSessionsTool < MCP::Tool
       if params[:group_acronym]
         sessions = sessions.joins(:group).where(groups: { acronym: params[:group_acronym] })
       end
+      sessions = sessions.where(bof: params[:bof]) unless params[:bof].nil?
 
       data = { sessions: sessions.map { |s| session_to_hash(s) } }
 
@@ -77,6 +85,7 @@ class ListSessionsTool < MCP::Tool
         purpose: session.purpose,
         requested_duration: session.requested_duration,
         on_agenda: session.on_agenda,
+        bof: session.bof,
         attendees: session.attendees,
         remote_instructions: session.remote_instructions
       }

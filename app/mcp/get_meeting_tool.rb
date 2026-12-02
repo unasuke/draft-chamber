@@ -35,7 +35,8 @@ class GetMeetingTool < MCP::Tool
             group: { type: "string" },
             purpose: { type: "string" },
             requested_duration: { type: "integer" },
-            on_agenda: { type: "boolean" }
+            on_agenda: { type: "boolean" },
+            bof: { type: "boolean" }
           },
           required: [ "id" ]
         }
@@ -83,7 +84,8 @@ class GetMeetingTool < MCP::Tool
         group: session.group&.acronym,
         purpose: session.purpose,
         requested_duration: session.requested_duration,
-        on_agenda: session.on_agenda
+        on_agenda: session.on_agenda,
+        bof: session.bof
       }
     end
   end

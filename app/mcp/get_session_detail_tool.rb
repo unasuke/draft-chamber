@@ -24,6 +24,7 @@ class GetSessionDetailTool < MCP::Tool
       purpose: { type: "string" },
       requested_duration: { type: "string" },
       on_agenda: { type: "boolean" },
+      bof: { type: "boolean" },
       attendees: { type: "integer" },
       remote_instructions: { type: "string" },
       presentations: {
@@ -73,6 +74,7 @@ class GetSessionDetailTool < MCP::Tool
         purpose: session.purpose,
         requested_duration: session.requested_duration,
         on_agenda: session.on_agenda,
+        bof: session.bof,
         attendees: session.attendees,
         remote_instructions: session.remote_instructions,
         presentations: session.session_presentations.ordered.map { |sp| presentation_to_hash(sp) }
