@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 module MarkdownHelper
-  EXTENSIONS = { table: true, strikethrough: true, autolink: true }.freeze
+  # commonmarker 3.0 turned header_ids off by default; "" enables it with no prefix.
+  EXTENSIONS = { table: true, strikethrough: true, autolink: true, header_ids: "" }.freeze
 
   # allowed_tags / allowed_attributes are Sets, so convert before appending.
   # Table tags are not allowed by default, and id is needed to keep the
