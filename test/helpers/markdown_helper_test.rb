@@ -36,6 +36,18 @@ class MarkdownHelperTest < ActionView::TestCase
     assert_includes html, %(href="https://example.com/draft")
   end
 
+  test "turns soft line breaks into br" do
+    html = render_body("first line\nsecond line\n")
+
+    assert_match %r{first line<br\s*/?>}, html
+  end
+
+  test "renders emoji shortcodes" do
+    html = render_body(":smile:\n")
+
+    assert_includes html, "😄"
+  end
+
   test "removes script tags" do
     html = render_body("<script>alert(1)</script>\n\ntext\n")
 
