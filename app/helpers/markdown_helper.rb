@@ -1,8 +1,16 @@
 # frozen_string_literal: true
 
 module MarkdownHelper
-  # commonmarker 3.0 turned header_ids off by default; "" enables it with no prefix.
-  EXTENSIONS = { table: true, strikethrough: true, autolink: true, header_ids: "" }.freeze
+  # commonmarker 3.0 switched to comrak's defaults, which turn most of these
+  # off. Spell out the 2.x defaults so the rendered summaries look the same.
+  OPTIONS = {
+    extension: {
+      table: true, strikethrough: true, autolink: true, tasklist: true,
+      shortcodes: true, header_ids: ""
+    },
+    render: { unsafe: false, hardbreaks: true, github_pre_lang: true, escaped_char_spans: true }
+  }.freeze
+  PLUGINS = { syntax_highlighter: { theme: "base16-ocean.dark" } }.freeze
 
   # allowed_tags / allowed_attributes are Sets, so convert before appending.
   # Table tags are not allowed by default, and id is needed to keep the
@@ -16,10 +24,7 @@ module MarkdownHelper
   # Takes a Summary rather than a string because the cache key needs the record version.
   def render_markdown(summary)
     Rails.cache.fetch([ "markdown", summary.cache_key_with_version ]) do
-      html = Commonmarker.to_html(
-        summary.body.to_s,
-        options: { extension: EXTENSIONS, render: { unsafe: false } }
-      )
+      html = Commonmarker.to_html(summary.body.to_s, options: OPTIONS, plugins: PLUGINS)
       add_link_rel(sanitize(html, tags: ALLOWED_TAGS, attributes: ALLOWED_ATTRIBUTES))
     end
   end
