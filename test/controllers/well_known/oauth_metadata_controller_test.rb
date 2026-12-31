@@ -38,6 +38,27 @@ module WellKnown
       assert_includes body["scopes_supported"], "mcp"
     end
 
+    test "authorization_server advertises RFC 9207 iss parameter support" do
+      get "/.well-known/oauth-authorization-server"
+
+      assert_equal true, response.parsed_body["authorization_response_iss_parameter_supported"]
+    end
+
+    # Doorkeeper draws a route for the same path, which would take precedence over ours.
+    test "authorization_server is served by this controller, not by Doorkeeper" do
+      assert_recognizes(
+        { controller: "well_known/oauth_metadata", action: "authorization_server" },
+        "/.well-known/oauth-authorization-server"
+      )
+    end
+
+    test "authorization_server issuer does not depend on the request host" do
+      host! "other.example.com"
+      get "/.well-known/oauth-authorization-server"
+
+      assert_equal Rails.configuration.x.public_base_url, response.parsed_body["issuer"]
+    end
+
     test "protected_resource does not require authentication" do
       get "/.well-known/oauth-protected-resource"
       assert_response :success

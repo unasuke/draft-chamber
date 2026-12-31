@@ -29,18 +29,16 @@ module WellKnown
         grant_types_supported: [ "authorization_code", "refresh_token" ],
         token_endpoint_auth_methods_supported: [ "client_secret_post", "none" ],
         code_challenge_methods_supported: [ "S256" ],
-        scopes_supported: [ "mcp" ]
+        scopes_supported: [ "mcp" ],
+        # RFC 9207: Doorkeeper emits iss only when an issuer is configured
+        authorization_response_iss_parameter_supported: Doorkeeper.config.issuer.present?
       }
     end
 
     private
 
     def base_url
-      if ENV["APP_HOST"].present?
-        "https://#{ENV["APP_HOST"]}"
-      else
-        request.base_url
-      end
+      Rails.configuration.x.public_base_url
     end
 
     def mcp_resource_uri
