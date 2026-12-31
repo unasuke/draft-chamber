@@ -15,6 +15,39 @@ class OauthAuthorizationTest < ActionDispatch::IntegrationTest
     @application = create_application
   end
 
+  # --- RFC 9207: Authorization Server Issuer Identification ---
+
+  test "successful authorization response includes iss identical to the metadata issuer" do
+    post "/oauth/authorize", params: authorization_params
+
+    params = redirect_params
+    assert params["code"].present?
+    assert_equal "test-state", params["state"]
+    assert_equal metadata["issuer"], params["iss"]
+  end
+
+  test "denied authorization response includes iss identical to the metadata issuer" do
+    delete "/oauth/authorize", params: authorization_params
+
+    params = redirect_params
+    assert_equal "access_denied", params["error"]
+    assert_equal "test-state", params["state"]
+    assert_equal metadata["issuer"], params["iss"]
+  end
+
+  test "token endpoint responses do not include iss" do
+    code = authorize
+
+    exchange(code, code_verifier: "wrong-verifier-wrong-verifier-wrong-verifier")
+    assert_response :bad_request
+    assert_equal "invalid_grant", response.parsed_body["error"]
+    assert_not response.parsed_body.key?("iss")
+
+    exchange(code)
+    assert_response :success
+    assert_not response.parsed_body.key?("iss")
+  end
+
   # --- PKCE ---
 
   test "public client without code_challenge is refused" do
@@ -106,6 +139,11 @@ class OauthAuthorizationTest < ActionDispatch::IntegrationTest
     location = URI.parse(response.location)
     assert_equal REDIRECT_URI, "#{location.scheme}://#{location.host}#{location.path}"
     URI.decode_www_form(location.query).to_h
+  end
+
+  def metadata
+    get "/.well-known/oauth-authorization-server"
+    response.parsed_body
   end
 
   def assert_mcp_accepts(token)

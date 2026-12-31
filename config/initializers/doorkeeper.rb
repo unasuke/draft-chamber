@@ -14,6 +14,10 @@ Doorkeeper.configure do
   # OAuth 2.1: Only authorization_code grant (implicit/password removed)
   grant_flows %w[authorization_code]
 
+  # RFC 9207: Emit the iss parameter on authorization responses.
+  # Must be identical to the issuer in WellKnown::OauthMetadataController.
+  issuer Rails.configuration.x.public_base_url
+
   # OAuth 2.1: Require PKCE for all clients, including confidential ones
   force_pkce
 

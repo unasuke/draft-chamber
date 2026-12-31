@@ -38,6 +38,12 @@ module WellKnown
       assert_includes body["scopes_supported"], "mcp"
     end
 
+    test "authorization_server advertises RFC 9207 iss parameter support" do
+      get "/.well-known/oauth-authorization-server"
+
+      assert_equal true, response.parsed_body["authorization_response_iss_parameter_supported"]
+    end
+
     # Doorkeeper draws a route for the same path, which would take precedence over ours.
     test "authorization_server is served by this controller, not by Doorkeeper" do
       assert_recognizes(
