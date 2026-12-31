@@ -57,6 +57,10 @@ Rails.application.configure do
   # Set this to true and configure the email server for immediate delivery to raise delivery errors.
   # config.action_mailer.raise_delivery_errors = false
 
+  # Canonical public URL. Used as the OAuth issuer and to build the MCP resource URI,
+  # so it must not depend on the request.
+  config.x.public_base_url = "https://#{ENV["APP_HOST"]}"
+
   # Set host to be used by links generated in mailer templates.
   config.action_mailer.default_url_options = { host: ENV["APP_HOST"] }
 

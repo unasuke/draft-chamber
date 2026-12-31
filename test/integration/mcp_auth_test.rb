@@ -85,7 +85,7 @@ class McpAuthTest < ActionDispatch::IntegrationTest
   # --- DNS rebinding protection tests ---
 
   test "returns 403 for disallowed Host header" do
-    token = create_access_token(user: users(:alice), resource: "http://evil.example.com/mcp")
+    token = create_access_token(user: users(:alice), resource: "http://www.example.com/mcp")
 
     host! "evil.example.com"
     post "/mcp",
@@ -96,14 +96,13 @@ class McpAuthTest < ActionDispatch::IntegrationTest
   end
 
   test "allows request with APP_ORIGIN_HOST Host header" do
-    original_app_host = ENV["APP_HOST"]
     original_origin_host = ENV["APP_ORIGIN_HOST"]
-    ENV["APP_HOST"] = "draft-chamber.unasuke.dev"
     ENV["APP_ORIGIN_HOST"] = "draft-chamber-app.unasuke.dev"
 
+    # The audience is the canonical public URL, not the Host the request arrived on.
     token = create_access_token(
       user: users(:alice),
-      resource: "https://draft-chamber.unasuke.dev/mcp"
+      resource: "http://www.example.com/mcp"
     )
 
     host! "draft-chamber-app.unasuke.dev"
@@ -122,7 +121,6 @@ class McpAuthTest < ActionDispatch::IntegrationTest
 
     assert_response :success
   ensure
-    ENV["APP_HOST"] = original_app_host
     ENV["APP_ORIGIN_HOST"] = original_origin_host
   end
 

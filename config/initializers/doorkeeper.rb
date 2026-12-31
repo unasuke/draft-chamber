@@ -25,7 +25,7 @@ Doorkeeper.configure do
   # before_successful_authorization to enforce PKCE for all clients.
   # Note: This hook is also called from TokensController with context=nil,
   # so we must guard against that.
-  before_successful_authorization do |controller, context|
+  before_successful_authorization do |_controller, context|
     next unless context&.pre_auth
 
     if context.pre_auth.code_challenge.blank?
@@ -38,8 +38,7 @@ Doorkeeper.configure do
     # but as a fallback for clients that don't yet implement RFC 8707, default to
     # this server's MCP endpoint URI.
     if context.pre_auth.custom_access_token_attributes[:resource].blank?
-      base = ENV["APP_HOST"].present? ? "https://#{ENV["APP_HOST"]}" : controller.request.base_url
-      context.pre_auth.custom_access_token_attributes[:resource] = "#{base}/mcp"
+      context.pre_auth.custom_access_token_attributes[:resource] = "#{Rails.configuration.x.public_base_url}/mcp"
     end
   end
 

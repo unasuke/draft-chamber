@@ -38,6 +38,13 @@ module WellKnown
       assert_includes body["scopes_supported"], "mcp"
     end
 
+    test "authorization_server issuer does not depend on the request host" do
+      host! "other.example.com"
+      get "/.well-known/oauth-authorization-server"
+
+      assert_equal Rails.configuration.x.public_base_url, response.parsed_body["issuer"]
+    end
+
     test "protected_resource does not require authentication" do
       get "/.well-known/oauth-protected-resource"
       assert_response :success

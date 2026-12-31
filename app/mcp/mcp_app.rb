@@ -13,21 +13,21 @@ class McpApp
 
     token = extract_bearer_token(request)
     unless token
-      return unauthorized_response(request)
+      return unauthorized_response
     end
 
     access_token = Doorkeeper::AccessToken.by_token(token)
     unless access_token&.accessible?
-      return unauthorized_response(request)
+      return unauthorized_response
     end
 
     unless access_token.scopes.include?(REQUIRED_SCOPE)
-      return forbidden_response(request)
+      return forbidden_response
     end
 
     # RFC 8707: Validate that the token was issued for this resource server.
-    unless access_token.resource == resource_uri(request)
-      return unauthorized_response(request)
+    unless access_token.resource == resource_uri
+      return unauthorized_response
     end
 
     user = User.find(access_token.resource_owner_id)
@@ -44,42 +44,38 @@ class McpApp
     match&.[](1)
   end
 
-  def unauthorized_response(request)
+  def unauthorized_response
     [
       401,
       {
         "Content-Type" => "application/json",
-        "WWW-Authenticate" => www_authenticate_header(request)
+        "WWW-Authenticate" => www_authenticate_header
       },
       [ { error: "unauthorized", error_description: "Valid Bearer token required" }.to_json ]
     ]
   end
 
-  def forbidden_response(request)
+  def forbidden_response
     [
       403,
       {
         "Content-Type" => "application/json",
-        "WWW-Authenticate" => www_authenticate_header(request, error: "insufficient_scope")
+        "WWW-Authenticate" => www_authenticate_header(error: "insufficient_scope")
       },
       [ { error: "forbidden", error_description: "Insufficient scope" }.to_json ]
     ]
   end
 
-  def public_base_url(request)
-    if ENV["APP_HOST"].present?
-      "https://#{ENV["APP_HOST"]}"
-    else
-      request.base_url
-    end
+  def public_base_url
+    Rails.configuration.x.public_base_url
   end
 
-  def resource_uri(request)
-    "#{public_base_url(request)}/mcp"
+  def resource_uri
+    "#{public_base_url}/mcp"
   end
 
-  def www_authenticate_header(request, error: nil)
-    resource_metadata_url = "#{public_base_url(request)}/.well-known/oauth-protected-resource"
+  def www_authenticate_header(error: nil)
+    resource_metadata_url = "#{public_base_url}/.well-known/oauth-protected-resource"
     parts = [ %(Bearer resource_metadata="#{resource_metadata_url}") ]
     parts << %(error="#{error}") if error
     parts << %(scope="#{REQUIRED_SCOPE}")

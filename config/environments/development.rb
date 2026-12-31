@@ -37,6 +37,10 @@ Rails.application.configure do
   # Make template changes take effect immediately.
   config.action_mailer.perform_caching = false
 
+  # Canonical public URL. Used as the OAuth issuer and to build the MCP resource URI,
+  # so it must not depend on the request. Set APP_HOST when exposing the server through a tunnel.
+  config.x.public_base_url = ENV["APP_HOST"].present? ? "https://#{ENV["APP_HOST"]}" : "http://localhost:3000"
+
   # Set localhost to be used by links generated in mailer templates.
   config.action_mailer.default_url_options = { host: "localhost", port: 3000 }
 

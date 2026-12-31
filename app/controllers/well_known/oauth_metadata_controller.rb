@@ -36,11 +36,7 @@ module WellKnown
     private
 
     def base_url
-      if ENV["APP_HOST"].present?
-        "https://#{ENV["APP_HOST"]}"
-      else
-        request.base_url
-      end
+      Rails.configuration.x.public_base_url
     end
 
     def mcp_resource_uri
