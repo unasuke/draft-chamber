@@ -14,29 +14,21 @@ Doorkeeper.configure do
   # OAuth 2.1: Only authorization_code grant (implicit/password removed)
   grant_flows %w[authorization_code]
 
-  # OAuth 2.1: Require PKCE for non-confidential clients
+  # OAuth 2.1: Require PKCE for all clients, including confidential ones
   force_pkce
 
   # OAuth 2.1: Only S256 challenge method
   pkce_code_challenge_methods %w[S256]
 
-  # OAuth 2.1: Enforce PKCE for all clients including confidential
-  # force_pkce only applies to non-confidential clients, so we use
-  # before_successful_authorization to enforce PKCE for all clients.
+  # RFC 8707: Auto-populate resource for audience binding.
+  # MCP clients MUST send the resource parameter per the MCP Authorization spec,
+  # but as a fallback for clients that don't yet implement RFC 8707, default to
+  # this server's MCP endpoint URI.
   # Note: This hook is also called from TokensController with context=nil,
   # so we must guard against that.
   before_successful_authorization do |_controller, context|
     next unless context&.pre_auth
 
-    if context.pre_auth.code_challenge.blank?
-      context.pre_auth.error = :invalid_request
-      context.pre_auth.missing_param = :code_challenge
-    end
-
-    # RFC 8707: Auto-populate resource for audience binding.
-    # MCP clients MUST send the resource parameter per the MCP Authorization spec,
-    # but as a fallback for clients that don't yet implement RFC 8707, default to
-    # this server's MCP endpoint URI.
     if context.pre_auth.custom_access_token_attributes[:resource].blank?
       context.pre_auth.custom_access_token_attributes[:resource] = "#{Rails.configuration.x.public_base_url}/mcp"
     end

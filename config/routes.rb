@@ -1,5 +1,9 @@
 Rails.application.routes.draw do
-  use_doorkeeper
+  use_doorkeeper do
+    # Doorkeeper's RFC 8414 metadata lacks registration_endpoint, so
+    # WellKnown::OauthMetadataController serves the same path instead.
+    skip_controllers :metadata
+  end
   root "root_page#index"
 
   resources :meetings, only: [ :index, :show ] do

@@ -38,6 +38,14 @@ module WellKnown
       assert_includes body["scopes_supported"], "mcp"
     end
 
+    # Doorkeeper draws a route for the same path, which would take precedence over ours.
+    test "authorization_server is served by this controller, not by Doorkeeper" do
+      assert_recognizes(
+        { controller: "well_known/oauth_metadata", action: "authorization_server" },
+        "/.well-known/oauth-authorization-server"
+      )
+    end
+
     test "authorization_server issuer does not depend on the request host" do
       host! "other.example.com"
       get "/.well-known/oauth-authorization-server"
