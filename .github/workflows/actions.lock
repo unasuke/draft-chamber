@@ -15,6 +15,9 @@ workflows:
         - 'docker/setup-buildx-action@v4.4.1'
         - 'ruby/setup-ruby@v1.349.0'
         - 'tailscale/github-action@v4.4.0'
+    '.github/workflows/update-vulnerable-gems.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'ruby/setup-ruby@v1.349.0'
     '.github/workflows/verify-lockfile.yml':
         - 'actions/checkout@v7.0.1'
         - 'github/gh-actions-lock@verify/v0.5.1'

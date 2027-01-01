@@ -1,0 +1,74 @@
+name: Update vulnerable gems
+
+on:
+  schedule:
+    - cron: "23 6 * * *"
+      timezone: "Asia/Tokyo"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: update-vulnerable-gems
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1.349.0
+        with:
+          bundler-cache: true
+      - run: bundle config set --local deployment false
+      - name: Update gems
+        run: bin/update-vulnerable-gems
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+      - name: Check for remaining advisories
+        id: audit
+        continue-on-error: true
+        run: bin/bundler-audit
+      - name: Push and open a pull request
+        env:
+          AUDIT: ${{ steps.audit.outcome }}
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: update-vulnerable-gems
+        run: |
+          # --head also matches pull requests from forks
+          number=$(gh pr list --head "$BRANCH" --state open --json number,isCrossRepository \
+            --jq 'map(select(.isCrossRepository | not)) | .[0].number // empty')
+
+          if [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]; then
+            echo "No gems were updated"
+            if [ "$AUDIT" = success ] && [ -n "$number" ]; then
+              gh pr close "$number" --delete-branch --comment "main has no open advisories anymore."
+            fi
+            exit 0
+          fi
+
+          gh auth setup-git
+          if ! git fetch --depth=1 origin "$BRANCH" || ! git diff --quiet HEAD FETCH_HEAD; then
+            git push --force origin "HEAD:refs/heads/$BRANCH"
+          fi
+
+          title=$(cat tmp/pull-request/title.txt)
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "$title" --body-file tmp/pull-request/body.md
+          else
+            gh pr create --base main --head "$BRANCH" --title "$title" \
+              --body-file tmp/pull-request/body.md --label dependencies --label ruby
+          fi
+      - name: Fail if advisories remain
+        if: steps.audit.outcome == 'failure'
+        run: |
+          echo "::error::Advisories remain. See the audit step for details."
+          exit 1

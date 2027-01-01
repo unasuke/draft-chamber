@@ -1,0 +1,179 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Updates the gems bundler-audit warns about, one commit per gem, and writes
+# the title and body of a pull request to tmp/pull-request. It never pushes:
+# .github/workflows/update-vulnerable-gems.yml does that.
+
+require "bundler"
+require "fileutils"
+require "json"
+
+class VulnerableGemUpdater
+  LOCKFILE = "Gemfile.lock"
+  AUDIT_RESULT = "tmp/bundler-audit.json"
+  PULL_REQUEST_DIR = "tmp/pull-request"
+  TITLE_GEMS = 3
+
+  Finding = Data.define(:gem, :version, :id, :url, :criticality, :patched_versions) do
+    def same_advisory?(other) = gem == other.gem && id == other.id
+  end
+
+  Report = Data.define(:findings, :insecure_sources) do
+    def for_gem(name) = findings.select { it.gem == name }
+
+    # Findings in this report that are gone from the other one
+    def resolved_in(other)
+      findings.reject { |finding| other.findings.any? { it.same_advisory?(finding) } }
+    end
+  end
+
+  def run
+    abort "#{LOCKFILE} has uncommitted changes" unless system("git", "diff", "--quiet", "HEAD", "--", LOCKFILE)
+    FileUtils.rm_rf(PULL_REQUEST_DIR)
+
+    initial = audit(update_database: true)
+    updated_gems = []
+    final = initial.findings.map(&:gem).uniq.reduce(initial) do |before, name|
+      after = update(name, before)
+      updated_gems << name unless after.equal?(before)
+      after
+    end
+
+    write_pull_request(updated_gems:, initial:, final:) if updated_gems.any?
+  end
+
+  private
+
+  # Returns the report to go on with: a new one only if the update was committed
+  def update(name, before)
+    if before.for_gem(name).empty?
+      puts "#{name}: already resolved"
+      return before
+    end
+
+    unless system("bundle", "update", "--conservative", name)
+      restore_lockfile
+      puts "#{name}: bundle update failed"
+      return before
+    end
+
+    # bundle update exits with 0 even if the Gemfile keeps the gem from reaching
+    # a patched version, so only another audit tells whether it helped.
+    after = audit
+    resolved = before.resolved_in(after)
+    if resolved.none? { it.gem == name }
+      restore_lockfile
+      puts "#{name}: unresolved, #{advisories(before.for_gem(name).size)} #{before.for_gem(name).one? ? "remains" : "remain"}"
+      return before
+    end
+
+    commit(name, resolved)
+    puts "#{name}: updated #{before.for_gem(name).first.version} -> #{locked_version(name) || "removed"}, " \
+      "#{advisories(resolved.size)} resolved"
+    after
+  end
+
+  def audit(update_database: false)
+    # Exit status 1 means both "vulnerable" and "could not run". Only the
+    # presence of the result tells them apart, so a stale one must not remain.
+    FileUtils.rm_f(AUDIT_RESULT)
+    command = %W[bin/bundler-audit check --format json --output #{AUDIT_RESULT}]
+    command << "--update" if update_database
+    system(*command)
+    abort "bundler-audit could not run" unless File.exist?(AUDIT_RESULT)
+
+    results = JSON.parse(File.read(AUDIT_RESULT)).fetch("results").group_by { it.fetch("type") }
+    Report.new(
+      # A gem locked for several platforms is reported once for each of them
+      findings: results.fetch("unpatched_gem", []).map { build_finding(it) }.uniq { [ it.gem, it.id ] },
+      insecure_sources: results.fetch("insecure_source", []).map { it.fetch("source") }.uniq
+    )
+  end
+
+  def build_finding(result)
+    gem, advisory = result.fetch_values("gem", "advisory")
+    Finding.new(
+      gem: gem.fetch("name"),
+      version: gem.fetch("version"),
+      id: advisory.fetch("id"),
+      url: advisory.fetch("url"),
+      criticality: advisory.fetch("criticality") || "unknown",
+      patched_versions: advisory.fetch("patched_versions")
+    )
+  end
+
+  def restore_lockfile
+    system("git", "restore", LOCKFILE, exception: true)
+  end
+
+  def commit(name, resolved)
+    version = locked_version(name)
+    subject = version ? "Update #{name} gem to v#{version}" : "Update #{name} gem (removed)"
+    body = resolved.map { "- #{it.gem}: #{it.id}\n  #{it.url}" }.join("\n")
+    system("git", "commit", "--quiet", "-m", subject, "-m", body, "--", LOCKFILE, exception: true)
+  end
+
+  def locked_version(name)
+    Bundler::LockfileParser.new(File.read(LOCKFILE)).specs.find { it.name == name }&.version
+  end
+
+  def write_pull_request(updated_gems:, initial:, final:)
+    FileUtils.mkdir_p(PULL_REQUEST_DIR)
+    File.write("#{PULL_REQUEST_DIR}/title.txt", "#{title(updated_gems)}\n")
+    File.write("#{PULL_REQUEST_DIR}/body.md", body(initial, final))
+  end
+
+  def title(gems)
+    names = gems.first(TITLE_GEMS).join(", ")
+    rest = gems.size - TITLE_GEMS
+    names += " and #{rest} more" if rest.positive?
+    "Update #{names} #{gems.one? || rest == 1 ? "gem" : "gems"} due to security advisories"
+  end
+
+  def body(initial, final)
+    sections = [ "## Updated\n\n#{updated_list(initial.resolved_in(final))}" ]
+    unresolved = unresolved_list(final)
+    sections << "## Unresolved\n\n#{unresolved}" unless unresolved.empty?
+    "#{sections.join("\n\n")}\n"
+  end
+
+  def updated_list(findings)
+    findings.group_by(&:gem).map do |name, resolved|
+      [
+        "- **#{name}** #{resolved.first.version} → #{locked_version(name) || "removed"}",
+        *resolved.map { "  - #{link(it)}" }
+      ].join("\n")
+    end.join("\n")
+  end
+
+  def unresolved_list(report)
+    gems = report.findings.group_by(&:gem).map do |name, remaining|
+      [
+        "- **#{name}** #{remaining.first.version}",
+        *remaining.map { "  - #{link(it)}, #{patched_in(it)}" }
+      ].join("\n")
+    end
+    sources = report.insecure_sources.map { "- Insecure source: `#{it}`" }
+    (gems + sources).join("\n")
+  end
+
+  def link(finding)
+    "[#{finding.id}](#{finding.url}) (#{finding.criticality})"
+  end
+
+  def patched_in(finding)
+    return "no patched version" if finding.patched_versions.empty?
+
+    "patched in #{finding.patched_versions.map { "`#{it}`" }.join(" or ")}"
+  end
+
+  def advisories(count)
+    "#{count} #{count == 1 ? "advisory" : "advisories"}"
+  end
+end
+
+# Keep our lines in order with the output of the commands
+$stdout.sync = true
+
+Dir.chdir(File.expand_path("..", __dir__)) { VulnerableGemUpdater.new.run }
